@@ -2,7 +2,7 @@ import { motion, type Variants } from "framer-motion";
 
 export type ChikuPose = "idle" | "happy" | "pointing" | "thinking";
 
-// Chiku the Tiger is drawn as layered SVG parts so each part can move on its own.
+// Tiggy the Tiger is drawn as layered SVG parts so each part can move on its own.
 // Motion: breathing and blinking always run; ears wiggle now and then;
 // the pose prop switches the arms and head for the lesson moment.
 export function Chiku({ pose = "idle", size = 260 }: { pose?: ChikuPose; size?: number }) {
@@ -30,7 +30,7 @@ export function Chiku({ pose = "idle", size = 260 }: { pose?: ChikuPose; size?: 
       width={size}
       height={(size * 310) / 240}
       role="img"
-      aria-label="Chiku the Bunny"
+      aria-label="Tiggy the Tiger"
       initial={false}
       animate={pose === "happy" ? "happy" : "rest"}
       variants={hop}
@@ -55,11 +55,20 @@ export function Chiku({ pose = "idle", size = 260 }: { pose?: ChikuPose; size?: 
 
       {/* Body breathes */}
       <motion.g variants={breathe} animate="rest" style={{ originY: "260px" }}>
-        <ellipse cx="120" cy="200" rx="66" ry="66" fill="url(#body)" stroke="#5A3A1E" strokeWidth="3" />
+        <ellipse cx="120" cy="204" rx="62" ry="70" fill="url(#body)" stroke="#5A3A1E" strokeWidth="3" />
         <ellipse cx="120" cy="210" rx="36" ry="38" fill="#FFF3E0" opacity="0.9" />
-        <ellipse cx="88" cy="255" rx="22" ry="11" fill="#E98B2E" stroke="#5A3A1E" strokeWidth="3" />
-        <ellipse cx="152" cy="255" rx="22" ry="11" fill="#E98B2E" stroke="#5A3A1E" strokeWidth="3" />
+        <ellipse cx="90" cy="268" rx="22" ry="11" fill="#E98B2E" stroke="#5A3A1E" strokeWidth="3" />
+        <ellipse cx="150" cy="268" rx="22" ry="11" fill="#E98B2E" stroke="#5A3A1E" strokeWidth="3" />
 
+        {/* Fun polka-dot dress */}
+        <path d="M74 150 Q120 162 166 150 L190 262 Q120 276 50 262 Z" fill="#FF6FA5" stroke="#5A3A1E" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M80 160 Q120 170 160 160" stroke="#FFD84D" strokeWidth="6" fill="none" strokeLinecap="round" />
+        <circle cx="92" cy="200" r="6" fill="#FFF3E0" />
+        <circle cx="120" cy="222" r="6" fill="#FFF3E0" />
+        <circle cx="148" cy="200" r="6" fill="#FFF3E0" />
+        <circle cx="106" cy="246" r="5" fill="#FFF3E0" />
+        <circle cx="136" cy="246" r="5" fill="#FFF3E0" />
+        <path d="M82 168 Q74 180 80 196" stroke="#FFF3E0" strokeWidth="3" fill="none" />
         {/* Arms: rotate from the shoulder using a CSS transform with a transition */}
         <g
           style={{
