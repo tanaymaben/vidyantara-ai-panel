@@ -1,10 +1,10 @@
-// Chiku the Bunny: the school's mascot for every Vidyantara AI lesson.
+// Chiku the Tiger: the school's mascot for every Vidyantara AI lesson.
 // Voice: warm and gentle, like a caring aunt. Short sentences, always encouraging.
 
 export const mascot = {
   name: "Chiku",
-  type: "bunny",
-  description: "A soft, round bunny with big friendly eyes and a little scarf.",
+  type: "tiger",
+  description: "A round, friendly tiger with orange stripes, round ears and a little orange scarf.",
   voice: "motherly, warm, gentle, encouraging",
   poses: ["idle", "happy", "pointing", "thinking"] as const,
   lines: {
