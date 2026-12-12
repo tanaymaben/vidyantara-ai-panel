@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ACTIONS, LEN, RATE, RUN, WALK, base, solve, type ActionName, type Pose } from "../engine/vedicRig";
+import { ACTIONS, FOLLOW, LEN, RUN, WALK, base, solve, type ActionName, type Pose } from "../engine/vedicRig";
 
 export type ScriptStep =
   | { a: "walk" | "run"; to: number }
@@ -17,8 +17,9 @@ type Props = {
   loop?: boolean;
 };
 
-const INK = "#2B2B2B";
-const FAR = "#8C8C8C";
+const INK = "#1E1E1E";
+const FAR = "#7A7A7A";
+const zero = (): Pose => { const z = base(); (Object.keys(z) as (keyof Pose)[]).forEach((k) => { z[k] = 0; }); return z; };
 
 export function VedicActor({ width = 240, height = 260, scale = 1, action = "idle", script, startX, loop = true }: Props) {
   const [, setFrame] = useState(0);
@@ -26,7 +27,8 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
   const actionStart = useRef(0);
   const sim = useRef({
     t: 0, x: startX ?? width / 2, facing: 1, faceTarget: 1,
-    pose: base(), step: 0, lastStep: -1, stepT: 0, turning: 0,
+    pose: base(), vel: zero(), handNear: 16, handFar: 4,
+    step: 0, lastStep: -1, stepT: 0, turning: 0,
     stance: null as null | "near" | "far", plantX: 0, done: false,
   });
 
@@ -55,7 +57,7 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
             // Choose the direction once, when the move begins.
             s.lastStep = s.step;
             const want = Math.sign(step.to - s.x) || 1;
-            if (want !== s.faceTarget) { s.faceTarget = want; s.turning = 0.38; s.stepT = 0; }
+            if (want !== s.faceTarget) { s.faceTarget = want; s.turning = 0.4; s.stepT = 0; }
           }
           if (s.turning > 0) {
             s.turning -= dt; s.stepT = 0;
@@ -78,17 +80,26 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
       } else {
         const local = s.t - actionStart.current;
         const name = actionRef.current;
-        target = name === "jump" ? (local < 1.5 ? ACTIONS.jump(local, 1.5) : ACTIONS.cheer(local - 1.5)) : ACTIONS[name](local);
+        target = name === "jump" ? (local < 1.6 ? ACTIONS.jump(local, 1.6) : ACTIONS.cheer(local - 1.6)) : ACTIONS[name](local);
       }
 
-      // 2. Ease every joint toward its target at its own rate (follow-through).
-      (Object.keys(target) as (keyof Pose)[]).forEach((k) => {
-        const rate = RATE[k];
-        s.pose[k] = rate > 500 ? target[k] : s.pose[k] + (target[k] - s.pose[k]) * (1 - Math.exp(-rate * dt));
+      // 2. Move every joint toward its target. Springs overshoot and settle; legs track tightly.
+      (Object.keys(target) as (keyof Pose)[]).forEach((key) => {
+        const f = FOLLOW[key];
+        if ("rate" in f) {
+          s.pose[key] = f.rate > 500 ? target[key] : s.pose[key] + (target[key] - s.pose[key]) * (1 - Math.exp(-f.rate * dt));
+        } else {
+          s.vel[key] += (f.k * (target[key] - s.pose[key]) - f.c * s.vel[key]) * dt;
+          s.pose[key] += s.vel[key] * dt;
+        }
       });
       s.facing += (s.faceTarget - s.facing) * (1 - Math.exp(-11 * dt));
+      // Hands trail the forearms, so a swing ends with a small flick of the wrist.
+      const lag = 1 - Math.exp(-11 * dt);
+      s.handNear += (s.pose.nearSh + s.pose.nearEl + 8 - s.handNear) * lag;
+      s.handFar += (s.pose.farSh + s.pose.farEl + 8 - s.handFar) * lag;
 
-      // 3. Keep the supporting foot planted: the body moves over the foot, not the foot under the body.
+      // 3. Keep the supporting foot planted: the body travels over the foot.
       if (gait) {
         const p = ((s.stepT / gait.cycle) % 1 + 1) % 1;
         const stance = p < 0.5 ? "near" : "far";
@@ -108,61 +119,38 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
 
   // ---- Draw ----
   const s = sim.current;
-  const pts = solve(s.pose, s.facing);
-  const lowest = Math.max(pts.near.ankle.y, pts.far.ankle.y);
-  const hipY = -(lowest + 4) - s.pose.lift; // feet rest on the ground unless airborne
+  const k = solve(s.pose, s.facing);
+  const hipY = -(k.lowest + 4) - s.pose.lift; // the lowest part of a foot rests on the ground unless airborne
   const groundY = height - 22;
-
-  const foot = (ankle: { x: number; y: number }) => {
-    const clearance = Math.max(0, lowest + s.pose.lift - ankle.y) + s.pose.lift;
-    const pitch = Math.min(55, clearance * 2.6) * (Math.PI / 180);
-    return { x: ankle.x + s.facing * Math.cos(pitch) * LEN.foot, y: ankle.y + Math.sin(pitch) * LEN.foot };
-  };
   const line = (...p: { x: number; y: number }[]) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(" ");
-  const limb = { fill: "none", strokeWidth: 6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-
-  const blink = s.t % 3.7 < 0.12;
-  const eyeShift = s.facing * s.pose.look * 6;
-  const headTurn = s.facing * (s.pose.torso + s.pose.head);
-  const h = pts.headC;
-  const smile = s.pose.smile;
-  const open = s.pose.open;
+  const limb = { fill: "none", strokeWidth: 7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const hand = (wrist: { x: number; y: number }, angle: number) => {
+    const d = k.down(angle, LEN.hand);
+    return { x: wrist.x + d.x, y: wrist.y + d.y };
+  };
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Vedic" style={{ overflow: "visible", maxWidth: "100%" }}>
-      <ellipse cx={s.x} cy={groundY + 2} rx={(34 - s.pose.lift * 0.18) * scale} ry={5 * scale} fill={INK} opacity={0.13} />
+      <ellipse cx={s.x} cy={groundY + 2} rx={Math.max(14, 34 - s.pose.lift * 0.2) * scale} ry={5 * scale} fill={INK} opacity={0.13} />
       <g transform={`translate(${s.x.toFixed(2)} ${groundY}) scale(${scale}) translate(0 ${hipY.toFixed(2)})`}>
         {/* Far side first, in grey, for depth */}
-        <polyline points={line(pts.shoulder, pts.far.elbow, pts.far.wrist)} stroke={FAR} {...limb} />
-        <circle cx={pts.far.wrist.x} cy={pts.far.wrist.y} r={4} fill={FAR} />
-        <polyline points={line(pts.hip, pts.far.knee, pts.far.ankle, foot(pts.far.ankle))} stroke={FAR} {...limb} />
+        <polyline points={line(k.far.shoulder, k.far.elbow, k.far.wrist)} stroke={FAR} {...limb} />
+        <polyline points={line(k.far.wrist, hand(k.far.wrist, s.handFar))} stroke={FAR} {...limb} strokeWidth={8} />
+        <polyline points={line(k.far.hip, k.far.knee, k.far.ankle)} stroke={FAR} {...limb} />
+        <polyline points={line(k.far.heel, k.far.toe)} stroke={FAR} {...limb} />
 
-        <polyline points={line(pts.hip, pts.shoulder)} stroke={INK} {...limb} />
-        <polyline points={line(pts.hip, pts.near.knee, pts.near.ankle, foot(pts.near.ankle))} stroke={INK} {...limb} />
+        {/* Spine, shoulders and pelvis */}
+        <polyline points={line(k.far.hip, k.near.hip)} stroke={INK} {...limb} />
+        <polyline points={line(k.hipC, k.waist, k.neck)} stroke={INK} {...limb} strokeWidth={8} />
+        <polyline points={line(k.far.shoulder, k.near.shoulder)} stroke={INK} {...limb} />
+        <polyline points={line(k.neck, k.headC)} stroke={INK} {...limb} />
+        <circle cx={k.headC.x} cy={k.headC.y} r={LEN.head} fill={INK} />
 
-        {/* Head and face */}
-        <g transform={`rotate(${headTurn.toFixed(2)} ${h.x.toFixed(2)} ${h.y.toFixed(2)})`}>
-          <circle cx={h.x} cy={h.y} r={LEN.head} fill="#FFFFFF" stroke={INK} strokeWidth={6} />
-          {blink ? (
-            <>
-              <line x1={h.x + eyeShift - 9} y1={h.y - 3} x2={h.x + eyeShift - 4} y2={h.y - 3} stroke={INK} strokeWidth={3} strokeLinecap="round" />
-              <line x1={h.x + eyeShift + 4} y1={h.y - 3} x2={h.x + eyeShift + 9} y2={h.y - 3} stroke={INK} strokeWidth={3} strokeLinecap="round" />
-            </>
-          ) : (
-            <>
-              <circle cx={h.x + eyeShift - 6.5} cy={h.y - 3} r={3} fill={INK} />
-              <circle cx={h.x + eyeShift + 6.5} cy={h.y - 3} r={3} fill={INK} />
-            </>
-          )}
-          {open > 0.25 ? (
-            <ellipse cx={h.x + eyeShift} cy={h.y + 9} rx={5} ry={1.5 + open * 4} fill={INK} />
-          ) : (
-            <path d={`M${h.x + eyeShift - 7} ${h.y + 7} Q${h.x + eyeShift} ${h.y + 7 + 8 * smile} ${h.x + eyeShift + 7} ${h.y + 7}`} stroke={INK} strokeWidth={3.5} fill="none" strokeLinecap="round" />
-          )}
-        </g>
-
-        <polyline points={line(pts.shoulder, pts.near.elbow, pts.near.wrist)} stroke={INK} {...limb} />
-        <circle cx={pts.near.wrist.x} cy={pts.near.wrist.y} r={4} fill={INK} />
+        {/* Near side on top */}
+        <polyline points={line(k.near.hip, k.near.knee, k.near.ankle)} stroke={INK} {...limb} />
+        <polyline points={line(k.near.heel, k.near.toe)} stroke={INK} {...limb} />
+        <polyline points={line(k.near.shoulder, k.near.elbow, k.near.wrist)} stroke={INK} {...limb} />
+        <polyline points={line(k.near.wrist, hand(k.near.wrist, s.handNear))} stroke={INK} {...limb} strokeWidth={8} />
       </g>
     </svg>
   );
