@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Vedic, type VedicPose } from "./components/Vedic";
+import { VedicActor } from "./components/VedicActor";
+
+type VedicPose = "idle" | "happy" | "pointing" | "thinking";
+const poseAction = { idle: "idle", happy: "jump", pointing: "point", thinking: "think" } as const;
 import { monthsKg2 } from "./content/months-kg2";
 
 // Anime-inspired theme: bold outlines, bright cel colours, sparkles and speed lines.
@@ -29,7 +32,7 @@ export default function App() {
     setActive(i);
     setPose("happy");
     speak(steps[i].text, muted);
-    setTimeout(() => setPose("idle"), 1200);
+    setTimeout(() => setPose("idle"), 2600);
   };
 
   return (
@@ -47,7 +50,7 @@ export default function App() {
 
       <main style={{ display: "flex", flexWrap: "wrap", gap: 16, justifyContent: "center", alignItems: "flex-start", maxWidth: 900, margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
         <div style={{ width: 240, textAlign: "center" }}>
-          <Vedic pose={pose} size={220} />
+          <VedicActor action={poseAction[pose]} width={240} height={280} scale={1.05} />
           <AnimatePresence mode="wait">
             <motion.div
               key={active ?? "hello"}
