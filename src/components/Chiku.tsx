@@ -60,21 +60,27 @@ export function Chiku({ pose = "idle", size = 260 }: { pose?: ChikuPose; size?: 
         <ellipse cx="88" cy="255" rx="22" ry="11" fill="#EFE4D0" stroke="#B9A98A" strokeWidth="3" />
         <ellipse cx="152" cy="255" rx="22" ry="11" fill="#EFE4D0" stroke="#B9A98A" strokeWidth="3" />
 
-        {/* Arms: each rotates from its shoulder */}
-        <motion.g
-          animate={{ rotate: leftArm }}
-          transition={{ type: "spring", stiffness: 120, damping: 12 }}
-          style={{ originX: "64px", originY: "190px" }}
+        {/* Arms: rotate from the shoulder using a CSS transform with a transition */}
+        <g
+          style={{
+            transform: `rotate(${leftArm}deg)`,
+            transformOrigin: "64px 190px",
+            transformBox: "view-box",
+            transition: "transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)",
+          }}
         >
           <ellipse cx="54" cy="210" rx="14" ry="32" fill="#EFE4D0" stroke="#B9A98A" strokeWidth="3" />
-        </motion.g>
-        <motion.g
-          animate={{ rotate: rightArm }}
-          transition={{ type: "spring", stiffness: 120, damping: 12 }}
-          style={{ originX: "176px", originY: "190px" }}
+        </g>
+        <g
+          style={{
+            transform: `rotate(${rightArm}deg)`,
+            transformOrigin: "176px 190px",
+            transformBox: "view-box",
+            transition: "transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)",
+          }}
         >
           <ellipse cx="186" cy="210" rx="14" ry="32" fill="#EFE4D0" stroke="#B9A98A" strokeWidth="3" />
-        </motion.g>
+        </g>
       </motion.g>
 
       {/* Head with tilt */}
