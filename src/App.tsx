@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Chiku, type ChikuPose } from "./components/Chiku";
+import { Vedic, type VedicPose } from "./components/Vedic";
 import { monthsKg2 } from "./content/months-kg2";
 
 // Anime-inspired theme: bold outlines, bright cel colours, sparkles and speed lines.
@@ -23,7 +23,7 @@ export default function App() {
   const steps = monthsKg2.steps;
   const [active, setActive] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
-  const [pose, setPose] = useState<ChikuPose>("idle");
+  const [pose, setPose] = useState<VedicPose>("idle");
 
   const choose = (i: number) => {
     setActive(i);
@@ -47,7 +47,7 @@ export default function App() {
 
       <main style={{ display: "flex", flexWrap: "wrap", gap: 16, justifyContent: "center", alignItems: "flex-start", maxWidth: 900, margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
         <div style={{ width: 240, textAlign: "center" }}>
-          <Chiku pose={pose} size={220} />
+          <Vedic pose={pose} size={220} />
           <AnimatePresence mode="wait">
             <motion.div
               key={active ?? "hello"}

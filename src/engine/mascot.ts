@@ -1,10 +1,10 @@
-// Tiggy the Tiger: the school's mascot for every Vidyantara AI lesson.
+// Vedic: the school's mascot for every Vidyantara AI lesson.
 // Voice: warm and gentle, like a caring aunt. Short sentences, always encouraging.
 
 export const mascot = {
-  name: "Tiggy",
-  type: "tiger",
-  description: "An adult tiger with orange stripes, round ears, a teal scarf and a fun polka-dot dress.",
+  name: "Vedic",
+  type: "stick figure",
+  description: "A simple stick figure with a round head and line limbs.",
   voice: "motherly, warm, gentle, encouraging",
   poses: ["idle", "happy", "pointing", "thinking"] as const,
   lines: {

@@ -1,5 +1,5 @@
 // Months of the Year, KG-II. English and Hindi names are standard transliterations.
-// Each month is one step; the app shows them as a grid and Chiku reads them out.
+// Each month is one step; the app shows them as a grid and Vedic reads them out.
 import { LessonSchema, type Lesson } from "../engine/schema";
 
 const months = [
