@@ -12,6 +12,8 @@ export type Pose = {
   nearHip: number; nearKnee: number; nearFoot: number;
   farHip: number; farKnee: number; farFoot: number;
   lift: number;
+  /** Whole-body rotation in degrees; positive tips the head forward (flips and rolls). */
+  roll: number;
 };
 
 export const LEN = { spineSeg: 16, neck: 10, head: 17, upper: 30, fore: 27, hand: 9, thigh: 41, shin: 40, foot: 14, heel: 4, shoulder: 7, pelvis: 5 };
@@ -24,7 +26,7 @@ export const base = (): Pose => ({
   nearSh: 6, nearEl: 10, nearWrist: 8, farSh: -6, farEl: 10, farWrist: 8,
   nearHip: 4, nearKnee: 4, nearFoot: 0,
   farHip: -4, farKnee: 4, farFoot: 0,
-  lift: 0,
+  lift: 0, roll: 0,
 });
 
 // How each joint follows its target. Arms, chest and head are springs that
@@ -37,7 +39,7 @@ export const FOLLOW: Record<keyof Pose, Follow> = {
   farSh: { k: 170, c: 17 }, farEl: { k: 200, c: 18 }, farWrist: { k: 160, c: 13 },
   nearHip: { rate: 42 }, nearKnee: { rate: 42 }, nearFoot: { rate: 30 },
   farHip: { rate: 42 }, farKnee: { rate: 42 }, farFoot: { rate: 30 },
-  lift: { rate: 999 },
+  lift: { rate: 999 }, roll: { rate: 999 },
 };
 
 // How far each joint can bend, in degrees, matching a real body.
@@ -87,6 +89,8 @@ function gaitLeg(p: number, amp: number, stanceKnee: number, swingKnee: number, 
 export type Gait = { cycle: number; amp: number };
 export const WALK: Gait = { cycle: 1.02, amp: 27 };
 export const RUN: Gait = { cycle: 0.62, amp: 37 };
+export const SPRINT: Gait = { cycle: 0.46, amp: 40 };
+export const GAITS = { walk: WALK, run: RUN, sprint: SPRINT };
 
 export function walk(t: number): Pose {
   const p = t / WALK.cycle;
@@ -239,6 +243,98 @@ export function jump(t: number, duration = 1.6): Pose {
   return mix(landing, cheer(0), ease(seg(u, 0.9, 1)));
 }
 
+// ---------- Parkour ----------
+// Fast, committed movement. These moves travel: the actor carries Vedic
+// forward by a set distance while the pose, the height and the body rotation
+// play out. Because Vedic always rests on his lowest point, a tucked body that
+// rotates on the ground rolls along it, and a leaning body slides on its hip.
+
+export function sprint(t: number): Pose {
+  const p = t / SPRINT.cycle;
+  const near = gaitLeg(p, SPRINT.amp, 14, 108, 22, 38);
+  const far = gaitLeg(p + 0.5, SPRINT.amp, 14, 108, 22, 38);
+  const swing = Math.cos(TAU * p);
+  const half = (((p % 0.5) + 0.5) % 0.5) / 0.5;
+  return {
+    ...base(),
+    torso: 15 + 2 * Math.sin(2 * TAU * p), chest: 8, neck: -6, head: -14, twist: -1.3 * swing,
+    nearSh: -58 * swing + 8, nearEl: 92 + 10 * swing, farSh: 58 * swing + 8, farEl: 92 - 10 * swing,
+    nearHip: near.hip, nearKnee: near.knee, nearFoot: near.foot,
+    farHip: far.hip, farKnee: far.knee, farFoot: far.foot,
+    lift: 15 * Math.pow(1 - Math.sin(Math.PI * half), 2),
+  };
+}
+
+const CROUCH: Pose = { ...base(), torso: 14, chest: 15, head: -14, nearSh: -62, nearEl: 22, farSh: -52, farEl: 22, nearHip: 54, nearKnee: 104, farHip: 49, farKnee: 98 };
+const DRIVE: Pose = { ...base(), torso: -4, chest: -6, head: -8, nearSh: 174, nearEl: 6, farSh: 165, farEl: 8, nearShrug: 0.8, farShrug: 0.8, nearHip: 1, nearKnee: 1, nearFoot: 42, farHip: -3, farKnee: 1, farFoot: 42 };
+const ABSORB: Pose = { ...base(), torso: 22, chest: 16, head: -16, nearSh: 62, nearEl: 38, farSh: 50, farEl: 38, nearHip: 62, nearKnee: 104, farHip: 56, farKnee: 98 };
+const TUCK: Pose = { ...base(), torso: 30, chest: 48, neck: 30, head: 22, nearSh: 56, nearEl: 112, farSh: 46, farEl: 112, nearHip: 118, nearKnee: 142, farHip: 110, farKnee: 138 };
+const arc = (v: number, height: number) => height * 4 * v * (1 - v);
+
+// A long bound: push off one leg, split in the air, reach both feet forward, absorb.
+export function leap(t: number, d = 0.6): Pose {
+  const u = clamp01(t / d);
+  const take: Pose = { ...base(), torso: 18, chest: 6, head: -14, nearSh: -50, nearEl: 40, farSh: 60, farEl: 60, nearHip: 55, nearKnee: 60, farHip: -25, farKnee: 8, farFoot: 40 };
+  const split: Pose = { ...base(), torso: 10, chest: -4, head: -10, twist: 0.8, nearSh: -45, nearEl: 30, farSh: 100, farEl: 20, nearHip: 72, nearKnee: 24, nearFoot: -10, farHip: -42, farKnee: 46, farFoot: 30 };
+  const reach: Pose = { ...base(), torso: 22, chest: 12, head: -16, nearSh: 85, nearEl: 10, farSh: 75, farEl: 10, nearHip: 80, nearKnee: 22, nearFoot: -15, farHip: 72, farKnee: 26, farFoot: -15 };
+  const lift = arc(seg(u, 0.12, 0.84), 62);
+  if (u < 0.5) return { ...mix(take, split, easeOut(seg(u, 0.1, 0.3))), lift };
+  if (u < 0.82) return { ...mix(split, reach, ease(seg(u, 0.5, 0.8))), lift };
+  return { ...mix(reach, ABSORB, easeOut(seg(u, 0.82, 0.94))), lift };
+}
+
+// A forward roll along the ground, used to carry speed out of a landing.
+export function tumble(t: number, d = 0.55): Pose {
+  const u = clamp01(t / d);
+  const k = ease(seg(u, 0, 0.16)) - ease(seg(u, 0.82, 1));
+  return { ...mix(ABSORB, TUCK, k), roll: 360 * seg(u, 0.04, 0.93) };
+}
+
+// A running front flip: punch off the ground, tuck tight, open for the landing.
+export function frontflip(t: number, d = 0.8): Pose {
+  const u = clamp01(t / d);
+  if (u < 0.16) return mix(CROUCH, DRIVE, easeOut(seg(u, 0.04, 0.16)));
+  if (u < 0.86) {
+    const v = seg(u, 0.16, 0.86);
+    return { ...mix(DRIVE, TUCK, Math.pow(Math.sin(Math.PI * v), 0.6)), roll: 360 * (0.5 * v + 0.5 * ease(v)), lift: arc(v, 104) };
+  }
+  return { ...mix(DRIVE, ABSORB, easeOut(seg(u, 0.86, 0.96))), nearFoot: 0, farFoot: 0 };
+}
+
+// A standing backflip: sink, throw the arms, tuck over backwards, stick the landing.
+export function backflip(t: number, d = 1.0): Pose {
+  const u = clamp01(t / d);
+  if (u < 0.28) return mix(idle(t), CROUCH, ease(seg(u, 0, 0.25)));
+  if (u < 0.36) return mix(CROUCH, DRIVE, easeOut(seg(u, 0.28, 0.36)));
+  if (u < 0.86) {
+    const v = seg(u, 0.36, 0.86);
+    return { ...mix(DRIVE, TUCK, Math.pow(Math.sin(Math.PI * v), 0.6)), roll: -360 * (0.5 * v + 0.5 * ease(v)), lift: arc(v, 100) };
+  }
+  if (u < 0.94) return { ...mix(DRIVE, ABSORB, easeOut(seg(u, 0.86, 0.93))), nearFoot: 0, farFoot: 0 };
+  return mix(ABSORB, idle(t), ease(seg(u, 0.94, 1)));
+}
+
+// Drop onto the hip and slide feet-first under an obstacle, then pop back up.
+export function slide(t: number, d = 0.8): Pose {
+  const u = clamp01(t / d);
+  const low: Pose = { ...base(), roll: -68, torso: 4, chest: 12, neck: 24, head: 18, nearSh: -72, nearEl: 12, farSh: 35, farEl: 30, nearHip: 30, nearKnee: 4, nearFoot: -10, farHip: 72, farKnee: 114 };
+  const k = easeOut(seg(u, 0, 0.16)) - ease(seg(u, 0.8, 1));
+  return mix(ABSORB, low, k);
+}
+
+// A kong vault: dive forward, plant both hands on the obstacle, pull the knees
+// through between the arms, and land running. `box` is the obstacle height.
+export function vault(t: number, d = 0.62, box = 46): Pose {
+  const u = clamp01(t / d);
+  const dive: Pose = { ...base(), roll: 40, torso: 8, chest: 6, head: -20, nearSh: 62, nearEl: 6, farSh: 56, farEl: 6, nearHip: -18, nearKnee: 30, farHip: -30, farKnee: 45, nearFoot: 30, farFoot: 30 };
+  const over: Pose = { ...base(), roll: 52, torso: 6, chest: 20, head: -22, nearSh: 52, nearEl: 4, farSh: 46, farEl: 4, nearHip: 145, nearKnee: 150, farHip: 138, farKnee: 148 };
+  const out: Pose = { ...base(), roll: -8, torso: 6, chest: 4, head: -8, nearSh: -32, nearEl: 22, farSh: -22, farEl: 22, nearHip: 74, nearKnee: 24, farHip: 66, farKnee: 28 };
+  const lift = (box + 4) * Math.min(ease(seg(u, 0.04, 0.26)), 1 - ease(seg(u, 0.6, 0.92)));
+  if (u < 0.5) return { ...mix(dive, over, ease(seg(u, 0.2, 0.48))), lift };
+  if (u < 0.86) return { ...mix(over, out, ease(seg(u, 0.5, 0.84))), lift };
+  return { ...mix(out, ABSORB, easeOut(seg(u, 0.86, 0.97))), lift };
+}
+
 // "I don't know": shoulders lift toward the ears, forearms open with the hands
 // turned up, the head tips, then everything drops back.
 export function shrug(t: number): Pose {
@@ -276,7 +372,7 @@ export function pickup(t: number): Pose {
   return mix(mix(idle(t), holding, show), bent, downK);
 }
 
-export const ACTIONS = { idle, walk, run, wave, namaste, think, scratch, point, stretch, shrug, nod, pickup, cheer, jump };
+export const ACTIONS = { idle, walk, run, sprint, wave, namaste, think, scratch, point, stretch, shrug, nod, pickup, cheer, jump, leap, tumble, frontflip, backflip, slide, vault };
 export type ActionName = keyof typeof ACTIONS;
 
 type P = { x: number; y: number };
@@ -315,8 +411,26 @@ export function solve(p: Pose, facing: number) {
       heel: { x: ankle.x - dir.x * LEN.heel, y: ankle.y - dir.y * LEN.heel },
     };
   };
-  const near = { ...arm(shOff, p.nearShrug, p.nearSh, p.nearEl), ...leg(hipOff, p.nearHip, p.nearKnee, p.nearFoot) };
-  const far = { ...arm(-shOff, p.farShrug, p.farSh, p.farEl), ...leg(-hipOff, p.farHip, p.farKnee, p.farFoot) };
-  const lowest = Math.max(near.ankle.y, near.toe.y, near.heel.y, far.ankle.y, far.toe.y, far.heel.y);
-  return { hipC, spine, neck, neckTop, headC, near, far, lowest, down };
+  const rawNear = { ...arm(shOff, p.nearShrug, p.nearSh, p.nearEl), ...leg(hipOff, p.nearHip, p.nearKnee, p.nearFoot) };
+  const rawFar = { ...arm(-shOff, p.farShrug, p.farSh, p.farEl), ...leg(-hipOff, p.farHip, p.farKnee, p.farFoot) };
+
+  // Whole-body rotation about the centre of mass (just above the hips).
+  const a = p.roll * facing * D;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const turnV = (v: P): P => ({ x: v.x * cos - v.y * sin, y: v.x * sin + v.y * cos });
+  const turn = (q: P): P => add(s1, turnV({ x: q.x - s1.x, y: q.y - s1.y }));
+  const side = (r: typeof rawNear) => ({
+    shoulder: turn(r.shoulder), elbow: turn(r.elbow), wrist: turn(r.wrist), foreAngle: r.foreAngle,
+    hip: turn(r.hip), knee: turn(r.knee), ankle: turn(r.ankle), toe: turn(r.toe), heel: turn(r.heel),
+  });
+  const near = side(rawNear);
+  const far = side(rawFar);
+  const out = { hipC: turn(hipC), spine: spine.map(turn), neck: turn(neck), neckTop: turn(neckTop), headC: turn(headC) };
+
+  // Vedic rests on whatever part of him is lowest: feet, hands, hip, back or head.
+  const ys = [out.headC.y + LEN.head, out.hipC.y + 4, ...out.spine.map((q) => q.y + 4)];
+  [near, far].forEach((r) => ys.push(r.ankle.y + 3.5, r.toe.y + 3.5, r.heel.y + 3.5, r.knee.y + 3, r.elbow.y + 3, r.wrist.y + 7));
+  const lowest = Math.max(...ys);
+  const downTurned = (deg: number, len: number): P => turnV(down(deg, len));
+  return { ...out, near, far, lowest, down: downTurned };
 }

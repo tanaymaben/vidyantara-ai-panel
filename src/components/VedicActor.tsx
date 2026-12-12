@@ -1,27 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { ACTIONS, FOLLOW, LEN, RUN, WALK, base, limit, solve, type ActionName, type Pose } from "../engine/vedicRig";
+import { ACTIONS, FOLLOW, GAITS, LEN, base, limit, solve, type ActionName, type Pose } from "../engine/vedicRig";
 
+type GaitName = "walk" | "run" | "sprint";
 export type ScriptStep =
-  | { a: "walk" | "run"; to: number }
-  | { a: Exclude<ActionName, "walk" | "run">; d: number };
+  | { a: GaitName; to: number }
+  /** dist carries Vedic forward during the move (leaps, flips, vaults, slides). */
+  | { a: Exclude<ActionName, GaitName>; d: number; dist?: number };
 
 type Props = {
   width?: number;
   height?: number;
   scale?: number;
   /** Play one action on the spot (used inside lessons). */
-  action?: Exclude<ActionName, "walk" | "run">;
+  action?: Exclude<ActionName, GaitName>;
   /** Or play a sequence of moves across the stage. */
   script?: ScriptStep[];
   startX?: number;
   loop?: boolean;
+  /** Scenery drawn behind Vedic, in the same coordinates as the stage. */
+  backdrop?: React.ReactNode;
 };
 
 const INK = "#1E1E1E";
 const FAR = "#7A7A7A";
 const zero = (): Pose => { const z = base(); (Object.keys(z) as (keyof Pose)[]).forEach((k) => { z[k] = 0; }); return z; };
 
-export function VedicActor({ width = 240, height = 260, scale = 1, action = "idle", script, startX, loop = true }: Props) {
+export function VedicActor({ width = 240, height = 260, scale = 1, action = "idle", script, startX, loop = true, backdrop }: Props) {
   const [, setFrame] = useState(0);
   const actionRef = useRef(action);
   const actionStart = useRef(0);
@@ -63,14 +67,16 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
             s.turning -= dt; s.stepT = 0;
             target = ACTIONS.idle(s.t);
           } else {
-            gait = step.a === "walk" ? WALK : RUN;
+            gait = GAITS[step.a];
             target = ACTIONS[step.a](s.stepT);
             const passed = (step.to - s.x) * s.faceTarget <= 0;
             const half = ((s.stepT / gait.cycle) % 0.5) / 0.5;
-            if (passed && Math.abs(half - 0.5) < 0.12) { s.step++; s.stepT = 0; }
+            // A walk finishes on a balanced step; a run flows straight into the next move.
+            if (passed && (step.a !== "walk" || Math.abs(half - 0.5) < 0.12)) { s.step++; s.stepT = 0; }
           }
         } else {
-          target = step.a === "jump" ? ACTIONS.jump(s.stepT, step.d) : ACTIONS[step.a](s.stepT);
+          target = ACTIONS[step.a](s.stepT, step.d);
+          if (step.dist) s.x += s.faceTarget * step.dist * (dt / step.d);
           if (s.stepT >= step.d) { s.step++; s.stepT = 0; }
         }
         if (s.step >= script.length) {
@@ -122,7 +128,7 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
   // ---- Draw ----
   const s = sim.current;
   const k = solve(s.pose, s.facing);
-  const hipY = -(k.lowest + 4) - s.pose.lift; // the lowest part of a foot rests on the ground unless airborne
+  const hipY = -k.lowest - s.pose.lift; // the lowest part of a foot rests on the ground unless airborne
   const groundY = height - 22;
   const line = (...p: { x: number; y: number }[]) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(" ");
   const limb = { fill: "none", strokeWidth: 7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -133,6 +139,7 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
 
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Vedic" style={{ overflow: "visible", maxWidth: "100%" }}>
+      {backdrop}
       <ellipse cx={s.x} cy={groundY + 2} rx={Math.max(14, 34 - s.pose.lift * 0.2) * scale} ry={5 * scale} fill={INK} opacity={0.13} />
       <g transform={`translate(${s.x.toFixed(2)} ${groundY}) scale(${scale}) translate(0 ${hipY.toFixed(2)})`}>
         {/* Far side first, in grey, for depth */}
