@@ -1,122 +1,88 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Chiku, type ChikuPose } from "./components/Chiku";
+import { monthsKg2 } from "./content/months-kg2";
 
-function App() {
-  const [count, setCount] = useState(0)
+// Anime-inspired theme: bold outlines, bright cel colours, sparkles and speed lines.
+const colours = ["#FF8FA3", "#FFB347", "#FFD84D", "#8BE28B", "#6EC6FF", "#B39DFF"];
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function speak(text: string, muted: boolean) {
+  if (muted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-IN";
+    u.rate = 0.9;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch {
+    // Sound is optional; the lesson works without it.
+  }
 }
 
-export default App
+export default function App() {
+  const steps = monthsKg2.steps;
+  const [active, setActive] = useState<number | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [pose, setPose] = useState<ChikuPose>("idle");
+
+  const choose = (i: number) => {
+    setActive(i);
+    setPose("happy");
+    speak(steps[i].text, muted);
+    setTimeout(() => setPose("idle"), 1200);
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", background: "radial-gradient(circle at 50% 0%, #FFF6DA, #FFE3C2)", fontFamily: "system-ui, sans-serif", padding: "16px", boxSizing: "border-box" }}>
+      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", maxWidth: 900, margin: "0 auto 12px" }}>
+        <h1 style={{ margin: 0, fontSize: 28, color: "#2B2B2B", textShadow: "2px 2px 0 #FFD84D" }}>{monthsKg2.topic}</h1>
+        <button
+          onClick={() => setMuted((m) => !m)}
+          aria-pressed={!muted}
+          style={{ minWidth: 88, minHeight: 56, borderRadius: 28, border: "3px solid #2B2B2B", background: "#FFF", fontSize: 18, fontWeight: 700, cursor: "pointer" }}
+        >
+          {muted ? "Sound off" : "Sound on"}
+        </button>
+      </header>
+
+      <main style={{ display: "flex", flexWrap: "wrap", gap: 16, justifyContent: "center", alignItems: "flex-start", maxWidth: 900, margin: "0 auto", boxSizing: "border-box", width: "100%" }}>
+        <div style={{ width: 240, textAlign: "center" }}>
+          <Chiku pose={pose} size={220} />
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={active ?? "hello"}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              style={{ background: "#FFF", border: "3px solid #2B2B2B", borderRadius: 18, padding: 12, fontSize: 18, color: "#2B2B2B" }}
+            >
+              {active === null ? "Hello! Tap a month to learn it." : steps[active].text}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, width: "min(560px, 100%)", boxSizing: "border-box" }}>
+          {steps.map((s, i) => (
+            <motion.button
+              key={s.id}
+              onClick={() => choose(i)}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92, rotate: -2 }}
+              animate={active === i ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+              transition={{ duration: 0.4 }}
+              style={{
+                minHeight: 92, borderRadius: 22, border: "3px solid #2B2B2B", cursor: "pointer",
+                background: colours[i % colours.length], boxShadow: "4px 4px 0 #2B2B2B",
+                display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
+              }}
+            >
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#2B2B2B" }}>{i + 1}</span>
+              <span style={{ fontSize: 16, fontWeight: 800, color: "#2B2B2B", whiteSpace: "nowrap" }}>{s.title}</span>
+              <span style={{ fontSize: 16, color: "#2B2B2B" }}>{s.hindi}</span>
+            </motion.button>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
