@@ -318,7 +318,7 @@ export function backflip(t: number, d = 1.0): Pose {
 export function slide(t: number, d = 0.8): Pose {
   const u = clamp01(t / d);
   const low: Pose = { ...base(), roll: -68, torso: 4, chest: 12, neck: 24, head: 18, nearSh: -72, nearEl: 12, farSh: 35, farEl: 30, nearHip: 30, nearKnee: 4, nearFoot: -10, farHip: 72, farKnee: 114 };
-  const k = easeOut(seg(u, 0, 0.16)) - ease(seg(u, 0.8, 1));
+  const k = easeOut(seg(u, 0, 0.14)) - ease(seg(u, 0.87, 1));
   return mix(ABSORB, low, k);
 }
 
