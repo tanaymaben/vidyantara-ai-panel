@@ -5,20 +5,23 @@
 // shoulders and hips that rotate against each other, and feet that roll.
 
 export type Pose = {
-  torso: number; chest: number; head: number; twist: number;
-  nearSh: number; nearEl: number; farSh: number; farEl: number;
+  torso: number; chest: number; neck: number; head: number; twist: number;
+  nearShrug: number; farShrug: number;
+  nearSh: number; nearEl: number; nearWrist: number;
+  farSh: number; farEl: number; farWrist: number;
   nearHip: number; nearKnee: number; nearFoot: number;
   farHip: number; farKnee: number; farFoot: number;
   lift: number;
 };
 
-export const LEN = { spineLow: 30, spineUp: 34, neck: 9, head: 17, upper: 30, fore: 27, hand: 9, thigh: 41, shin: 40, foot: 14, heel: 4, shoulder: 7, pelvis: 5 };
+export const LEN = { spineSeg: 16, neck: 10, head: 17, upper: 30, fore: 27, hand: 9, thigh: 41, shin: 40, foot: 14, heel: 4, shoulder: 7, pelvis: 5 };
 const D = Math.PI / 180;
 const TAU = Math.PI * 2;
 
 export const base = (): Pose => ({
-  torso: 0, chest: 0, head: 0, twist: 0,
-  nearSh: 6, nearEl: 10, farSh: -6, farEl: 10,
+  torso: 0, chest: 0, neck: 0, head: 0, twist: 0,
+  nearShrug: 0, farShrug: 0,
+  nearSh: 6, nearEl: 10, nearWrist: 8, farSh: -6, farEl: 10, farWrist: 8,
   nearHip: 4, nearKnee: 4, nearFoot: 0,
   farHip: -4, farKnee: 4, farFoot: 0,
   lift: 0,
@@ -28,12 +31,27 @@ export const base = (): Pose => ({
 // overshoot a little and settle (follow-through); legs track tightly.
 export type Follow = { rate: number } | { k: number; c: number };
 export const FOLLOW: Record<keyof Pose, Follow> = {
-  torso: { rate: 14 }, chest: { k: 150, c: 17 }, head: { k: 110, c: 14 }, twist: { rate: 13 },
-  nearSh: { k: 170, c: 17 }, nearEl: { k: 200, c: 18 }, farSh: { k: 170, c: 17 }, farEl: { k: 200, c: 18 },
+  torso: { rate: 14 }, chest: { k: 150, c: 17 }, neck: { k: 130, c: 15 }, head: { k: 110, c: 14 }, twist: { rate: 13 },
+  nearShrug: { k: 190, c: 18 }, farShrug: { k: 190, c: 18 },
+  nearSh: { k: 170, c: 17 }, nearEl: { k: 200, c: 18 }, nearWrist: { k: 160, c: 13 },
+  farSh: { k: 170, c: 17 }, farEl: { k: 200, c: 18 }, farWrist: { k: 160, c: 13 },
   nearHip: { rate: 42 }, nearKnee: { rate: 42 }, nearFoot: { rate: 30 },
   farHip: { rate: 42 }, farKnee: { rate: 42 }, farFoot: { rate: 30 },
   lift: { rate: 999 },
 };
+
+// How far each joint can bend, in degrees, matching a real body.
+export const LIMIT: Partial<Record<keyof Pose, [number, number]>> = {
+  torso: [-20, 70], chest: [-25, 50], neck: [-35, 40], head: [-30, 35], twist: [-1.3, 1.3],
+  nearShrug: [-0.3, 1], farShrug: [-0.3, 1],
+  nearSh: [-70, 185], farSh: [-70, 185], nearEl: [0, 150], farEl: [0, 150], nearWrist: [-70, 80], farWrist: [-70, 80],
+  nearHip: [-35, 125], farHip: [-35, 125], nearKnee: [0, 150], farKnee: [0, 150], nearFoot: [-25, 50], farFoot: [-25, 50],
+};
+export function limit(p: Pose): Pose {
+  const out = { ...p };
+  (Object.keys(LIMIT) as (keyof Pose)[]).forEach((k) => { const [lo, hi] = LIMIT[k]!; out[k] = Math.max(lo, Math.min(hi, out[k])); });
+  return out;
+}
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const seg = (u: number, a: number, b: number) => clamp01((u - a) / (b - a));
@@ -112,6 +130,7 @@ export function idle(t: number): Pose {
     torso: -1.6 * sway, chest: 1.8 * sway - 1.2 * breath, head: 1.5 * Math.sin(t * 0.7 + 1), twist: 0.25 * sway,
     nearSh: 6 + 1.6 * breath + 2 * sway, farSh: -6 - 1.6 * breath + 2 * sway,
     nearEl: 10 + 3 * breath, farEl: 10 + 3 * breath,
+    nearShrug: 0.12 - 0.12 * breath, farShrug: 0.12 - 0.12 * breath, neck: 1.5 * breath,
     nearHip: 4 + 3 * sway, farHip: -4 + 3 * sway,
     nearKnee: 4 + 7 * Math.max(0, sway), farKnee: 4 + 7 * Math.max(0, -sway),
   };
@@ -123,7 +142,7 @@ export function wave(t: number): Pose {
   return mix(idle(t), {
     ...base(),
     torso: -2 + 1.5 * beat, chest: -4, head: 5, twist: 0.7,
-    nearSh: 128 + 5 * beat, nearEl: 34 + 30 * beat,
+    nearSh: 128 + 5 * beat, nearEl: 34 + 22 * beat, nearWrist: 34 * beat, nearShrug: 0.6, neck: 4,
     farSh: -14 - 3 * beat, farEl: 18,
     nearHip: 6, nearKnee: 3, farHip: -6, farKnee: 8,
   }, up);
@@ -135,7 +154,7 @@ export function namaste(t: number): Pose {
   return mix(idle(t), {
     ...base(),
     torso: 9 * bow, chest: 13 * bow, head: 12 * bow,
-    nearSh: 36, nearEl: 116, farSh: 46, farEl: 118,
+    nearSh: 36, nearEl: 116, nearWrist: 28, farSh: 46, farEl: 118, farWrist: 16, neck: 8 * bow,
     nearHip: 4 + 3 * bow, nearKnee: 4 + 8 * bow, farHip: -4 + 3 * bow, farKnee: 4 + 8 * bow,
   }, hands);
 }
@@ -184,7 +203,7 @@ export function stretch(t: number): Pose {
   return mix(idle(t), {
     ...base(),
     torso: -5, chest: -9, head: -12, twist: 0,
-    nearSh: 176, nearEl: 12, farSh: 166, farEl: 16,
+    nearSh: 176, nearEl: 12, farSh: 166, farEl: 16, nearShrug: 1, farShrug: 1, neck: -8, nearWrist: -30, farWrist: -30,
     nearHip: 0, nearKnee: 1, nearFoot: 32, farHip: -3, farKnee: 1, farFoot: 32,
   }, up);
 }
@@ -194,7 +213,7 @@ export function cheer(t: number): Pose {
   const bounce = Math.abs(Math.sin(t * 8.5));
   return {
     ...base(),
-    torso: -3 + 2 * pump, chest: -5, head: -8, twist: 0.6 * pump,
+    torso: -3 + 2 * pump, chest: -5, head: -8, twist: 0.6 * pump, nearShrug: 0.7, farShrug: 0.7,
     nearSh: 156 + 12 * pump, nearEl: 18 + 40 * (0.5 - 0.5 * pump),
     farSh: 148 - 12 * pump, farEl: 18 + 40 * (0.5 + 0.5 * pump),
     nearHip: 6 + 10 * bounce, nearKnee: 6 + 22 * bounce, nearFoot: 14 * (1 - bounce),
@@ -220,7 +239,44 @@ export function jump(t: number, duration = 1.6): Pose {
   return mix(landing, cheer(0), ease(seg(u, 0.9, 1)));
 }
 
-export const ACTIONS = { idle, walk, run, wave, namaste, think, scratch, point, stretch, cheer, jump };
+// "I don't know": shoulders lift toward the ears, forearms open with the hands
+// turned up, the head tips, then everything drops back.
+export function shrug(t: number): Pose {
+  const k = easeOut(seg(t, 0, 0.3)) - ease(seg(t, 1.2, 1.7));
+  return mix(idle(t), {
+    ...base(),
+    torso: -2, chest: -3, neck: 6, head: 10, twist: 0.3,
+    nearShrug: 1, farShrug: 1,
+    nearSh: 24, nearEl: 96, nearWrist: -52, farSh: 10, farEl: 104, farWrist: -52,
+    nearHip: 5, nearKnee: 6, farHip: -5, farKnee: 6,
+  }, k);
+}
+
+// "Yes": two clear nods, led by the head with the neck following.
+export function nod(t: number): Pose {
+  const beat = Math.max(0, Math.sin(t * 9)) * (t < 1.4 ? 1 : 0);
+  return { ...idle(t), head: 22 * beat, neck: 10 * beat, chest: 2 * beat };
+}
+
+// Bend down, pick something up from the ground, stand and hold it up.
+export function pickup(t: number): Pose {
+  const downK = ease(seg(t, 0, 0.9)) - ease(seg(t, 1.2, 2.0));
+  const show = ease(seg(t, 1.5, 2.3));
+  const bent: Pose = {
+    ...base(),
+    torso: 48, chest: 38, neck: -18, head: -14, twist: 0.6,
+    nearSh: 28, nearEl: 6, nearWrist: 10, farSh: -30, farEl: 30,
+    nearHip: 84, nearKnee: 112, farHip: 60, farKnee: 104, farFoot: 26,
+  };
+  const holding: Pose = {
+    ...base(),
+    torso: -2, chest: -3, neck: 4, head: 6, twist: 0.5, nearShrug: 0.4,
+    nearSh: 76, nearEl: 58, nearWrist: -24, farSh: -10, farEl: 14,
+  };
+  return mix(mix(idle(t), holding, show), bent, downK);
+}
+
+export const ACTIONS = { idle, walk, run, wave, namaste, think, scratch, point, stretch, shrug, nod, pickup, cheer, jump };
 export type ActionName = keyof typeof ACTIONS;
 
 type P = { x: number; y: number };
@@ -231,14 +287,20 @@ export function solve(p: Pose, facing: number) {
   const down = (deg: number, len: number): P => ({ x: facing * Math.sin(deg * D) * len, y: Math.cos(deg * D) * len });
   const up = (deg: number, len: number): P => ({ x: facing * Math.sin(deg * D) * len, y: -Math.cos(deg * D) * len });
   const hipC: P = { x: 0, y: 0 };
-  const waist = add(hipC, up(p.torso, LEN.spineLow));
-  const neck = add(waist, up(p.torso + p.chest, LEN.spineUp));
-  const headC = add(neck, up(p.torso + p.chest + p.head, LEN.neck + LEN.head));
+  // The spine is four short segments; the chest bend is spread along it so the back curves.
+  const bend = p.chest / 3;
+  const s1 = add(hipC, up(p.torso, LEN.spineSeg));
+  const s2 = add(s1, up(p.torso + bend, LEN.spineSeg));
+  const s3 = add(s2, up(p.torso + 2 * bend, LEN.spineSeg));
+  const neck = add(s3, up(p.torso + p.chest, LEN.spineSeg));
+  const neckTop = add(neck, up(p.torso + p.chest + p.neck, LEN.neck));
+  const headC = add(neckTop, up(p.torso + p.chest + p.neck + p.head, LEN.head));
+  const spine = [hipC, s1, s2, s3, neck];
   // Shoulders rotate one way, hips the other.
   const shOff = facing * p.twist * LEN.shoulder;
   const hipOff = -facing * p.twist * 0.6 * LEN.pelvis;
-  const arm = (off: number, sh: number, el: number) => {
-    const shoulder = { x: neck.x + off, y: neck.y + 2 };
+  const arm = (off: number, shrugBy: number, sh: number, el: number) => {
+    const shoulder = { x: neck.x + off + facing * shrugBy * 1.5, y: neck.y + 3 - shrugBy * 7 };
     const elbow = add(shoulder, down(sh, LEN.upper));
     return { shoulder, elbow, wrist: add(elbow, down(sh + el, LEN.fore)), foreAngle: sh + el };
   };
@@ -253,8 +315,8 @@ export function solve(p: Pose, facing: number) {
       heel: { x: ankle.x - dir.x * LEN.heel, y: ankle.y - dir.y * LEN.heel },
     };
   };
-  const near = { ...arm(shOff, p.nearSh, p.nearEl), ...leg(hipOff, p.nearHip, p.nearKnee, p.nearFoot) };
-  const far = { ...arm(-shOff, p.farSh, p.farEl), ...leg(-hipOff, p.farHip, p.farKnee, p.farFoot) };
+  const near = { ...arm(shOff, p.nearShrug, p.nearSh, p.nearEl), ...leg(hipOff, p.nearHip, p.nearKnee, p.nearFoot) };
+  const far = { ...arm(-shOff, p.farShrug, p.farSh, p.farEl), ...leg(-hipOff, p.farHip, p.farKnee, p.farFoot) };
   const lowest = Math.max(near.ankle.y, near.toe.y, near.heel.y, far.ankle.y, far.toe.y, far.heel.y);
-  return { hipC, waist, neck, headC, near, far, lowest, down };
+  return { hipC, spine, neck, neckTop, headC, near, far, lowest, down };
 }

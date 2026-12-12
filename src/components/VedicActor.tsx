@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ACTIONS, FOLLOW, LEN, RUN, WALK, base, solve, type ActionName, type Pose } from "../engine/vedicRig";
+import { ACTIONS, FOLLOW, LEN, RUN, WALK, base, limit, solve, type ActionName, type Pose } from "../engine/vedicRig";
 
 export type ScriptStep =
   | { a: "walk" | "run"; to: number }
@@ -83,6 +83,8 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
         target = name === "jump" ? (local < 1.6 ? ACTIONS.jump(local, 1.6) : ACTIONS.cheer(local - 1.6)) : ACTIONS[name](local);
       }
 
+      target = limit(target);
+
       // 2. Move every joint toward its target. Springs overshoot and settle; legs track tightly.
       (Object.keys(target) as (keyof Pose)[]).forEach((key) => {
         const f = FOLLOW[key];
@@ -95,9 +97,9 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
       });
       s.facing += (s.faceTarget - s.facing) * (1 - Math.exp(-11 * dt));
       // Hands trail the forearms, so a swing ends with a small flick of the wrist.
-      const lag = 1 - Math.exp(-11 * dt);
-      s.handNear += (s.pose.nearSh + s.pose.nearEl + 8 - s.handNear) * lag;
-      s.handFar += (s.pose.farSh + s.pose.farEl + 8 - s.handFar) * lag;
+      const lag = 1 - Math.exp(-16 * dt);
+      s.handNear += (s.pose.nearSh + s.pose.nearEl + s.pose.nearWrist - s.handNear) * lag;
+      s.handFar += (s.pose.farSh + s.pose.farEl + s.pose.farWrist - s.handFar) * lag;
 
       // 3. Keep the supporting foot planted: the body travels over the foot.
       if (gait) {
@@ -141,9 +143,9 @@ export function VedicActor({ width = 240, height = 260, scale = 1, action = "idl
 
         {/* Spine, shoulders and pelvis */}
         <polyline points={line(k.far.hip, k.near.hip)} stroke={INK} {...limb} />
-        <polyline points={line(k.hipC, k.waist, k.neck)} stroke={INK} {...limb} strokeWidth={8} />
+        <polyline points={line(...k.spine)} stroke={INK} {...limb} strokeWidth={8} />
         <polyline points={line(k.far.shoulder, k.near.shoulder)} stroke={INK} {...limb} />
-        <polyline points={line(k.neck, k.headC)} stroke={INK} {...limb} />
+        <polyline points={line(k.neck, k.neckTop, k.headC)} stroke={INK} {...limb} />
         <circle cx={k.headC.x} cy={k.headC.y} r={LEN.head} fill={INK} />
 
         {/* Near side on top */}
